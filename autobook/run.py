@@ -148,8 +148,11 @@ def run(cfg, since, dry_run):
     unmatched = reconcile_cathay(store, bill, dry_run)
     added += write_rows(store, merge(store, unmatched, invoice_only, onto_invoice, dry_run), dry_run)
     # 發票最後處理,才配得到本次新增的刷卡紀錄
-    write_rows(store, merge(store, invoices, no_invoice, invoice_onto, dry_run, pending=added if dry_run else ()), dry_run)
+    added += write_rows(store, merge(store, invoices, no_invoice, invoice_onto, dry_run,
+                                     pending=added if dry_run else ()), dry_run)
     if not dry_run:
+        for year in sorted({r[0][:4] for r in added}):  # 新的列接在最後,整張重排成依日期
+            store.sort(year)
         for name in analysis.ensure(store, cfg, {r[0][:4] for r in rows + invoices + [b[0] for b in bill]}):
             print(f"建立分析頁 {name}")
         store.save()

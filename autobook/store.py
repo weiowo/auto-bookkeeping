@@ -127,6 +127,16 @@ class ExcelStore:
             row, column = spec["anchor"]
             ws.add_chart(chart, f"{col(column)}{row + 1}")
 
+    def sort(self, year):
+        """依日期排序(同一天保持原順序)。"""
+        sheet = self.book[year]
+        rows = [list(r) for r in sheet.iter_rows(min_row=2, values_only=True) if any(v not in (None, "") for v in r)]
+        rows.sort(key=lambda r: normalize(r)[0])
+        sheet.delete_rows(2, sheet.max_row)
+        for r in rows:
+            sheet.append(r)
+            sheet.cell(sheet.max_row, 1).number_format = "yyyy-mm-dd"
+
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -178,11 +188,19 @@ class GoogleSheetStore:
         resp.raise_for_status()
         return (resp.json().get("values") or [[]])[0]
 
-    def remove_sheet(self, name):
+    def sheet_id(self, name):
         resp = self.session.get(self.api, params={"fields": "sheets.properties(title,sheetId)"})
         resp.raise_for_status()
-        sheet_id = next(s["properties"]["sheetId"] for s in resp.json()["sheets"] if s["properties"]["title"] == name)
-        self.session.post(f"{self.api}:batchUpdate", json={"requests": [{"deleteSheet": {"sheetId": sheet_id}}]}
+        return next(s["properties"]["sheetId"] for s in resp.json()["sheets"] if s["properties"]["title"] == name)
+
+    def sort(self, year):
+        """依日期排序(同一天保持原順序),標題列不動。"""
+        self.session.post(f"{self.api}:batchUpdate", json={"requests": [{"sortRange": {
+            "range": {"sheetId": self.sheet_id(year), "startRowIndex": 1},
+            "sortSpecs": [{"dimensionIndex": 0, "sortOrder": "ASCENDING"}]}}]}).raise_for_status()
+
+    def remove_sheet(self, name):
+        self.session.post(f"{self.api}:batchUpdate", json={"requests": [{"deleteSheet": {"sheetId": self.sheet_id(name)}}]}
                           ).raise_for_status()
 
     def add_analysis(self, name, lay):

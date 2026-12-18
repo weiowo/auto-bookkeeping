@@ -63,3 +63,15 @@ def test_config_relative_path(tmp_path):
     cfg = config.load(file)
     assert config.path(cfg, "x.xlsx") == tmp_path.resolve() / "x.xlsx"
     assert config.path(cfg, "~/x.xlsx") == Path.home() / "x.xlsx"
+
+
+def test_excel_sort_by_date(tmp_path):
+    store = ExcelStore(tmp_path / "記帳.xlsx")
+    later = ["2026-10-20", 50, "測試商店", "食物", "台新", "", "taishin:9:50:x"]
+    write_rows(store, [TAISHIN, later], dry_run=False)
+    write_rows(store, [NOTIFY], dry_run=False)  # 日期較早,但接在最後
+    store.book["2026"]["H4"] = 100  # 手填的自付要跟著列一起移動
+    store.sort("2026")
+    assert [r[0] for r in store.read("2026")] == ["2026-10-05", "2026-10-06", "2026-10-20"]
+    assert store.book["2026"]["H2"].value == 100
+    assert store.book["2026"]["A2"].number_format == "yyyy-mm-dd"
